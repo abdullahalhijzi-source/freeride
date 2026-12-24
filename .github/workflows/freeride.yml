@@ -1,0 +1,37 @@
+name: Build Freeride
+on:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source (pinned to the checked commit)
+        run: |
+          git clone https://github.com/xy-byt/joyride-2.0 app-src
+          git -C app-src checkout 6c0d7611b2b31017c58348f086ee075f16e4e18e
+      - name: Rename to Freeride
+        working-directory: app-src
+        run: |
+          find app/src/main app/src/debug -path '*/res/values*' -name '*.xml' -exec sed -i -E '/<string /{s/Joyride 2\.0/Freeride/g; s/(>[^<]*)Joyride (Controls|is|reads|with|to|in)/\1Freeride \2/g; s/(Start|Stop|add|did Android block|Return to|Did Android block|Connecting to) Joyride/\1 Freeride/g}' {} +
+          sed -i 's/applicationId = "inc.fun.joyride"/applicationId = "com.mghub.freeride"/' app/build.gradle.kts
+          sed -i 's#https://discord.gg/qYBbGmwBhr#https://discord.gg/mgscripts#' app/src/main/java/inc/fun/joyride/MainActivity.kt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build APK
+        working-directory: app-src
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n1)
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/*.apk ../freeride.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freeride-apk
+          path: freeride.apk
