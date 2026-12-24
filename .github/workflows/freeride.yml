@@ -22,7 +22,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Keep the same signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: freeride-keystore
       - name: Build APK
+        env:
+          ANDROID_USER_HOME: /home/runner/.android
         working-directory: app-src
         run: |
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n1)
