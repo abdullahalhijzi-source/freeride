@@ -15,6 +15,106 @@ jobs:
           find app/src/main app/src/debug -path '*/res/values*' -name '*.xml' -exec sed -i -E '/<string /{s/Joyride 2\.0/Freeride/g; s/(>[^<]*)Joyride (Controls|is|reads|with|to|in)/\1Freeride \2/g; s/(Start|Stop|add|did Android block|Return to|Did Android block|Connecting to) Joyride/\1 Freeride/g}' {} +
           sed -i 's/applicationId = "inc.fun.joyride"/applicationId = "com.mghub.freeride"/' app/build.gradle.kts
           sed -i 's#https://discord.gg/qYBbGmwBhr#https://discord.gg/mgscripts#' app/src/main/java/inc/fun/joyride/MainActivity.kt
+      - name: Add new features and look
+        working-directory: app-src
+        run: |
+          python3 - <<'PY'
+          def edit(path, old, new):
+              s = open(path).read()
+              assert s.count(old) == 1, "patch failed: " + old
+              open(path, "w").write(s.replace(old, new))
+
+          base = "app/src/main/java/inc/fun/joyride/"
+          views = base + "art/SetupViews.kt"
+          main = base + "MainActivity.kt"
+
+          edit(views, "    private val pickProvider: () -> Unit = {},\n) : FrameLayout(context) {",
+          """    private val pickProvider: () -> Unit = {},
+              private val quick: (String) -> Unit = {},
+          ) : FrameLayout(context) {
+              private val quickGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+              private val heading = context.label("FREERIDE", 28, Color.WHITE, 800).apply {
+                  letterSpacing = .2f
+                  setShadowLayer(24f, 0f, 0f, 0xff8b5cf6.toInt())
+              }
+
+              private fun quickButton(words: String, task: String) = context.label(words, 14, Color.WHITE, 600).apply {
+                  setPadding(context.dp(8), context.dp(14), context.dp(8), context.dp(14))
+                  background = GradientDrawable(
+                      GradientDrawable.Orientation.TL_BR,
+                      intArrayOf(0xff3b1d72.toInt(), 0xff17244d.toInt()),
+                  ).apply {
+                      cornerRadius = context.dp(18).toFloat()
+                      setStroke(context.dp(1), 0x668b5cf6)
+                  }
+                  isClickable = true
+                  isFocusable = true
+                  filterTouchesWhenObscured = true
+                  setOnClickListener {
+                      animate().scaleX(.94f).scaleY(.94f).setDuration(70).withEndAction {
+                          animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                          quick(task)
+                      }.start()
+                  }
+              }
+          """)
+
+          edit(views, "        val size = context.dp(204)\n",
+          """        val size = context.dp(204)
+                  background = GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      intArrayOf(0xff140a2e.toInt(), Color.BLACK, Color.BLACK),
+                  )
+                  addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                      topMargin = context.dp(64)
+                  })
+                  listOf(
+                      listOf("\\u25B6 YouTube" to "Open YouTube", "\\uD83C\\uDFAE Roblox" to "Open Roblox"),
+                      listOf("\\u2699 Settings" to "Open Settings", "\\u21BB Last task" to ""),
+                  ).forEach { pair ->
+                      val row = LinearLayout(context)
+                      pair.forEach { (words, task) ->
+                          row.addView(quickButton(words, task), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                              setMargins(context.dp(5), context.dp(5), context.dp(5), context.dp(5))
+                          })
+                      }
+                      quickGrid.addView(row, MATCH_PARENT, WRAP_CONTENT)
+                  }
+          """)
+
+          edit(views, "            addView(engineChip, LayoutParams(",
+          """            addView(quickGrid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                          bottomMargin = context.dp(12)
+                      })
+                      addView(engineChip, LayoutParams(""")
+
+          edit(views, "        control.visibility = GONE\n",
+          """        control.visibility = GONE
+                  quickGrid.visibility = GONE
+                  heading.visibility = GONE
+          """)
+
+          edit(views, "        engineChip.text = providerSummary\n",
+          """        heading.visibility = VISIBLE
+                  quickGrid.visibility = if (live || pending) GONE else VISIBLE
+                  engineChip.text = providerSummary
+          """)
+
+          edit(main, "                pickProvider = ::configureFreeAi,\n",
+          """                pickProvider = ::configureFreeAi,
+                          quick = { task ->
+                              val chosen = task.ifEmpty { setup.getString("lastTask", "").orEmpty() }
+                              if (chosen.isEmpty()) openTaskPrompt() else startTypedTask(chosen)
+                          },
+          """)
+
+          edit(main, "        pendingTask = task\n",
+          """        pendingTask = task
+                  setup.edit().putString("lastTask", task).apply()
+          """)
+
+          edit(views, "footer.measuredHeight + context.dp(96)", "footer.measuredHeight + context.dp(200)")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
