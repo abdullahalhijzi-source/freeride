@@ -1,0 +1,168 @@
+name: Build Freeride Blue Edition
+on:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get source (pinned to the checked commit)
+        run: |
+          git clone https://github.com/xy-byt/joyride-2.0 app-src
+          git -C app-src checkout 6c0d7611b2b31017c58348f086ee075f16e4e18e
+      - name: Rename to Freeride
+        working-directory: app-src
+        run: |
+          find app/src/main app/src/debug -path '*/res/values*' -name '*.xml' -exec sed -i -E '/<string /{s/Joyride 2\.0/Freeride/g; s/(>[^<]*)Joyride (Controls|is|reads|with|to|in)/\1Freeride \2/g; s/(Start|Stop|add|did Android block|Return to|Did Android block|Connecting to) Joyride/\1 Freeride/g}' {} +
+          sed -i 's/applicationId = "inc.fun.joyride"/applicationId = "com.mghub.freeride"/' app/build.gradle.kts
+          sed -i 's#https://discord.gg/qYBbGmwBhr#https://discord.gg/mgscripts#' app/src/main/java/inc/fun/joyride/MainActivity.kt
+      - name: Add new features and look
+        working-directory: app-src
+        run: |
+          python3 - <<'PY'
+          def edit(path, old, new):
+              s = open(path).read()
+              assert s.count(old) == 1, "patch failed: " + old
+              open(path, "w").write(s.replace(old, new))
+
+          base = "app/src/main/java/inc/fun/joyride/"
+          views = base + "art/SetupViews.kt"
+          main = base + "MainActivity.kt"
+
+          edit(views, "    private val pickProvider: () -> Unit = {},\n) : FrameLayout(context) {",
+          """    private val pickProvider: () -> Unit = {},
+              private val quick: (String) -> Unit = {},
+          ) : FrameLayout(context) {
+              private val quickGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+              private val heading = context.label("FREERIDE", 30, Color.WHITE, 800).apply {
+                  letterSpacing = .24f
+                  setShadowLayer(28f, 0f, 0f, 0xff168cff.toInt())
+                  contentDescription = "Freeride home"
+              }
+              private val subtitle = context.label("BUILD  •  LAUNCH  •  ENJOY", 10, 0xffc8e7ff.toInt(), 700).apply {
+                  letterSpacing = .22f
+              }
+
+              private fun quickButton(words: String, task: String) = context.label(words, 14, Color.WHITE, 700).apply {
+                  setPadding(context.dp(10), context.dp(16), context.dp(10), context.dp(16))
+                  background = GradientDrawable(
+                      GradientDrawable.Orientation.TL_BR,
+                      intArrayOf(0xff171b21.toInt(), 0xff090d13.toInt()),
+                  ).apply {
+                      cornerRadius = context.dp(20).toFloat()
+                      setStroke(context.dp(1), 0x8873c8ff.toInt())
+                  }
+                  elevation = context.dp(5).toFloat()
+                  setShadowLayer(12f, 0f, 2f, 0x553b9cff)
+                  // Soft electric-blue breathing effect; no extra libraries required.
+                  animate().alpha(.92f).setDuration(900).withEndAction {
+                      animate().alpha(1f).setDuration(900).start()
+                  }.start()
+                  contentDescription = words
+                  isClickable = true
+                  isFocusable = true
+                  filterTouchesWhenObscured = true
+                  setOnClickListener {
+                      animate().scaleX(.94f).scaleY(.94f).setDuration(70).withEndAction {
+                          animate().scaleX(1f).scaleY(1f).setDuration(120).start()
+                          quick(task)
+                      }.start()
+                  }
+              }
+          """)
+
+          edit(views, "        val size = context.dp(204)\n",
+          """        val size = context.dp(204)
+                  background = GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      intArrayOf(0xff140a2e.toInt(), Color.BLACK, Color.BLACK),
+                  )
+                  addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                      topMargin = context.dp(54)
+                  })
+                  addView(subtitle, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                      topMargin = context.dp(98)
+                  })
+                  quickGrid.addView(context.label("QUICK LAUNCH", 10, 0xffa8d8ff.toInt(), 700).apply {
+                      letterSpacing = .16f
+                      setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(2))
+                  }, MATCH_PARENT, WRAP_CONTENT)
+                  listOf(
+                      listOf("\\u25B6 YouTube" to "Open YouTube", "\\uD83C\\uDFAE Roblox" to "Open Roblox"),
+                      listOf("\\u2699 Settings" to "Open Settings", "\\u21BB Last task" to ""),
+                  ).forEach { pair ->
+                      val row = LinearLayout(context)
+                      pair.forEach { (words, task) ->
+                          row.addView(quickButton(words, task), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                              setMargins(context.dp(5), context.dp(5), context.dp(5), context.dp(5))
+                          })
+                      }
+                      quickGrid.addView(row, MATCH_PARENT, WRAP_CONTENT)
+                  }
+          """)
+
+          edit(views, "            addView(engineChip, LayoutParams(",
+          """            addView(quickGrid, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                          bottomMargin = context.dp(12)
+                      })
+                      addView(engineChip, LayoutParams(""")
+
+          edit(views, "        control.visibility = GONE\n",
+          """        control.visibility = GONE
+                  quickGrid.visibility = GONE
+                  heading.visibility = GONE
+                  subtitle.visibility = GONE
+          """)
+
+          edit(views, "        engineChip.text = providerSummary\n",
+          """        heading.visibility = VISIBLE
+                  quickGrid.visibility = if (live || pending) GONE else VISIBLE
+                  engineChip.text = providerSummary
+          """)
+
+          edit(main, "                pickProvider = ::configureFreeAi,\n",
+          """                pickProvider = ::configureFreeAi,
+                          quick = { task ->
+                              val chosen = task.ifEmpty { setup.getString("lastTask", "").orEmpty() }
+                              if (chosen.isEmpty()) openTaskPrompt() else startTypedTask(chosen)
+                          },
+          """)
+
+          edit(main, "        pendingTask = task\n",
+          """        pendingTask = task
+                  setup.edit().putString("lastTask", task).apply()
+          """)
+
+          edit(views, "footer.measuredHeight + context.dp(96)", "footer.measuredHeight + context.dp(200)")
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+      - name: Keep the same signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: freeride-keystore
+      - name: Build APK
+        env:
+          ANDROID_USER_HOME: /home/runner/.android
+        working-directory: app-src
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n1)
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+          APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n1)
+          test -n "$APK" || { echo "APK was not generated"; exit 1; }
+          cp "$APK" ../freeride.apk
+          test -s ../freeride.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freeride-apk
+          path: freeride.apk
