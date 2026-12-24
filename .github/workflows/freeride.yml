@@ -33,20 +33,27 @@ jobs:
               private val quick: (String) -> Unit = {},
           ) : FrameLayout(context) {
               private val quickGrid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-              private val heading = context.label("FREERIDE", 28, Color.WHITE, 800).apply {
-                  letterSpacing = .2f
-                  setShadowLayer(24f, 0f, 0f, 0xff8b5cf6.toInt())
+              private val heading = context.label("FREERIDE", 30, Color.WHITE, 800).apply {
+                  letterSpacing = .24f
+                  setShadowLayer(28f, 0f, 0f, 0xffa855f7.toInt())
+                  contentDescription = "Freeride home"
+              }
+              private val subtitle = context.label("BUILD  •  LAUNCH  •  ENJOY", 10, 0xffc4b5fd.toInt(), 700).apply {
+                  letterSpacing = .22f
               }
 
-              private fun quickButton(words: String, task: String) = context.label(words, 14, Color.WHITE, 600).apply {
-                  setPadding(context.dp(8), context.dp(14), context.dp(8), context.dp(14))
+              private fun quickButton(words: String, task: String) = context.label(words, 14, Color.WHITE, 700).apply {
+                  setPadding(context.dp(10), context.dp(16), context.dp(10), context.dp(16))
                   background = GradientDrawable(
                       GradientDrawable.Orientation.TL_BR,
-                      intArrayOf(0xff3b1d72.toInt(), 0xff17244d.toInt()),
+                      intArrayOf(0xff5726a8.toInt(), 0xff302064.toInt(), 0xff15254b.toInt()),
                   ).apply {
-                      cornerRadius = context.dp(18).toFloat()
-                      setStroke(context.dp(1), 0x668b5cf6)
+                      cornerRadius = context.dp(20).toFloat()
+                      setStroke(context.dp(1), 0x887c5cff.toInt())
                   }
+                  elevation = context.dp(5).toFloat()
+                  setShadowLayer(8f, 0f, 2f, 0x557c3aed)
+                  contentDescription = words
                   isClickable = true
                   isFocusable = true
                   filterTouchesWhenObscured = true
@@ -66,8 +73,15 @@ jobs:
                       intArrayOf(0xff140a2e.toInt(), Color.BLACK, Color.BLACK),
                   )
                   addView(heading, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                      topMargin = context.dp(64)
+                      topMargin = context.dp(54)
                   })
+                  addView(subtitle, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                      topMargin = context.dp(98)
+                  })
+                  quickGrid.addView(context.label("QUICK LAUNCH", 10, 0xffb8a7e8.toInt(), 700).apply {
+                      letterSpacing = .16f
+                      setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(2))
+                  }, MATCH_PARENT, WRAP_CONTENT)
                   listOf(
                       listOf("\\u25B6 YouTube" to "Open YouTube", "\\uD83C\\uDFAE Roblox" to "Open Roblox"),
                       listOf("\\u2699 Settings" to "Open Settings", "\\u21BB Last task" to ""),
@@ -92,6 +106,7 @@ jobs:
           """        control.visibility = GONE
                   quickGrid.visibility = GONE
                   heading.visibility = GONE
+                  subtitle.visibility = GONE
           """)
 
           edit(views, "        engineChip.text = providerSummary\n",
@@ -122,6 +137,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
       - name: Keep the same signing key
         uses: actions/cache@v4
         with:
@@ -136,8 +153,11 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/*.apk ../freeride.apk
+          ./gradlew --no-daemon --stacktrace assembleDebug
+          APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n1)
+          test -n "$APK" || { echo "APK was not generated"; exit 1; }
+          cp "$APK" ../freeride.apk
+          test -s ../freeride.apk
       - uses: actions/upload-artifact@v4
         with:
           name: freeride-apk
